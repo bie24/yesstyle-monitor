@@ -9,13 +9,50 @@ URL = "https://www.yesstyle.com/en/influencers.html"
 STATE_FILE = Path("yesstyle_products.json")
 BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
+API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
 
-def notify(message):
+def send_product(product, heading):
+    name = product.get("name", "Produs YesStyle")
+    claimed = product.get("claimed", "")
+    url = product["url"]
+    caption = f"{heading}\n{name}\n{claimed}\n{url}".strip()
+
+    image = product.get("image")
+    if image:
+        response = requests.post(
+            f"{API}/sendPhoto",
+            data={
+                "chat_id": CHAT_ID,
+                "photo": image,
+                "caption": caption[:1024],
+            },
+            timeout=30,
+        )
+        if response.ok:
+            return
+
     response = requests.post(
-        f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
-        data={"chat_id": CHAT_ID, "text": message, "disable_web_page_preview": True},
-        timeout=20,
+        f"{API}/sendMessage",
+        data={
+            "chat_id": CHAT_ID,
+            "text": caption,
+            "disable_web_page_preview": False,
+        },
+        timeout=30,
+    )
+    response.raise_for_status()
+
+
+def send_text(message):
+    response = requests.post(
+        f"{API}/sendMessage",
+        data={
+            "chat_id": CHAT_ID,
+            "text": message,
+            "disable_web_page_preview": True,
+        },
+        timeout=30,
     )
     response.raise_for_status()
 
@@ -34,11 +71,13 @@ def extract_products(page):
         if (!name || name.length < 5) continue;
 
         let node = link;
-        let card = '';
+        let card = null;
+        let cardText = '';
         for (let i = 0; i < 7 && node; i++, node = node.parentElement) {
           const text = (node.innerText || '').replace(/\s+/g, ' ').trim();
           if (/\d+%\s*claimed/i.test(text) && text.length < 1500) {
-            card = text;
+            card = node;
+            cardText = text;
             break;
           }
         }
@@ -48,8 +87,13 @@ def extract_products(page):
         if (seen.has(key)) continue;
         seen.add(key);
 
-        const claimed = (card.match(/\d+%\s*claimed/i) || [''])[0];
-        out.push({name, url: key, claimed});
+        const claimed = (cardText.match(/\d+%\s*claimed/i) || [''])[0];
+        const img = card.querySelector('img');
+        const image = img
+          ? (img.currentSrc || img.src || img.getAttribute('data-src') || '')
+          : '';
+
+        out.push({name, url: key, claimed, image});
       }
       return out;
     }""")
@@ -70,13 +114,6 @@ def load_previous():
     return json.loads(STATE_FILE.read_text(encoding="utf-8"))
 
 
-def format_list(items):
-    return "\n".join(
-        f"• {p['name']} {('(' + p['claimed'] + ')') if p.get('claimed') else ''}\n{p['url']}"
-        for p in items
-    )
-
-
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -93,6 +130,11 @@ def main():
             json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         print(f"Listă inițială salvată: {len(current)} produse.")
+        send_text(
+            f"✅ Monitorul YesStyle este activ!\n"
+            f"Am salvat lista inițială de {len(current)} produse.\n"
+            f"Te voi anunța când apare un produs nou sau dispare unul.\n{URL}"
+        )
         return
 
     old_by_url = {x["url"]: x for x in previous}
@@ -101,21 +143,28 @@ def main():
     removed = [x for x in previous if x["url"] not in new_by_url]
     changed = [
         x for x in current
-        if x["url"] in old_by_url and x != old_by_url[x["url"]]
+        if x["url"] in old_by_url and x.get("claimed") != old_by_url[x["url"]].get("claimed")
     ]
 
-    if added or removed or changed:
-        message = "🔔 YesStyle Free Sponsored Products s-a schimbat!\n\n"
-        if added:
-            message += "🆕 PRODUSE NOI:\n" + format_list(added) + "\n\n"
-        if removed:
-            message += "❌ PRODUSE DISPĂRUTE:\n" + format_list(removed) + "\n\n"
-        if changed and not added and not removed:
-            message += "ℹ️ Detalii/procente actualizate:\n" + format_list(changed) + "\n\n"
-        message += f"Pagina: {URL}"
-        notify(message)
-        print("Schimbare detectată. Notificare Telegram trimisă.")
-    else:
+    for product in added:
+        send_product(product, "🆕 PRODUS NOU ÎN FREE SPONSORED PRODUCTS!")
+        print(f"Produs nou notificat: {product['name']}")
+
+    for product in removed:
+        send_text(
+            f"❌ PRODUS DISPĂRUT DIN FREE SPONSORED PRODUCTS\n"
+            f"{product['name']}\n{product['url']}"
+        )
+
+    for product in changed:
+        send_text(
+            f"ℹ️ PROCENT ACTUALIZAT\n"
+            f"{product['name']}\n"
+            f"Acum: {product.get('claimed', 'Nespecificat')}\n"
+            f"{product['url']}"
+        )
+
+    if not added and not removed and not changed:
         print("Nicio schimbare.")
 
     STATE_FILE.write_text(
