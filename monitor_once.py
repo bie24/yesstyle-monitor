@@ -1,3 +1,4 @@
+
 import json
 import os
 from pathlib import Path
@@ -14,9 +15,8 @@ API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
 def send_product(product, heading):
     name = product.get("name", "Produs YesStyle")
-    claimed = product.get("claimed", "")
     url = product["url"]
-    caption = f"{heading}\n{name}\n{claimed}\n{url}".strip()
+    caption = f"{heading}\n{name}\n{url}"
 
     image = product.get("image")
     if image:
@@ -73,6 +73,7 @@ def extract_products(page):
         let node = link;
         let card = null;
         let cardText = '';
+
         for (let i = 0; i < 7 && node; i++, node = node.parentElement) {
           const text = (node.innerText || '').replace(/\s+/g, ' ').trim();
           if (/\d+%\s*claimed/i.test(text) && text.length < 1500) {
@@ -81,6 +82,7 @@ def extract_products(page):
             break;
           }
         }
+
         if (!card || !link.href.includes('yesstyle.com')) continue;
 
         const key = link.href.split('?')[0];
@@ -95,16 +97,18 @@ def extract_products(page):
 
         out.push({name, url: key, claimed, image});
       }
+
       return out;
     }""")
 
     body = page.locator("body").inner_text(timeout=15000)
+
     if "sponsored products" not in body.lower():
         raise RuntimeError("Pagina nu pare să conțină secțiunea Sponsored Products.")
+
     if not products:
-        raise RuntimeError(
-            "Nu am putut extrage produsele. Structura paginii se poate să se fi schimbat."
-        )
+        raise RuntimeError("Nu am putut extrage produsele.")
+
     return products
 
 
@@ -118,6 +122,7 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
+
         try:
             current = extract_products(page)
         finally:
@@ -127,9 +132,11 @@ def main():
 
     if previous is None:
         STATE_FILE.write_text(
-            json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8"
+            json.dumps(current, ensure_ascii=False, indent=2),
+            encoding="utf-8"
         )
         print(f"Listă inițială salvată: {len(current)} produse.")
+
         send_text(
             f"✅ Monitorul YesStyle este activ!\n"
             f"Am salvat lista inițială de {len(current)} produse.\n"
@@ -139,12 +146,9 @@ def main():
 
     old_by_url = {x["url"]: x for x in previous}
     new_by_url = {x["url"]: x for x in current}
+
     added = [x for x in current if x["url"] not in old_by_url]
     removed = [x for x in previous if x["url"] not in new_by_url]
-    changed = [
-        x for x in current
-        if x["url"] in old_by_url and x.get("claimed") != old_by_url[x["url"]].get("claimed")
-    ]
 
     for product in added:
         send_product(product, "🆕 PRODUS NOU ÎN FREE SPONSORED PRODUCTS!")
@@ -155,20 +159,14 @@ def main():
             f"❌ PRODUS DISPĂRUT DIN FREE SPONSORED PRODUCTS\n"
             f"{product['name']}\n{product['url']}"
         )
+        print(f"Produs dispărut: {product['name']}")
 
-    for product in changed:
-        send_text(
-            f"ℹ️ PROCENT ACTUALIZAT\n"
-            f"{product['name']}\n"
-            f"Acum: {product.get('claimed', 'Nespecificat')}\n"
-            f"{product['url']}"
-        )
-
-    if not added and not removed and not changed:
+    if not added and not removed:
         print("Nicio schimbare.")
 
     STATE_FILE.write_text(
-        json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps(current, ensure_ascii=False, indent=2),
+        encoding="utf-8"
     )
 
 
