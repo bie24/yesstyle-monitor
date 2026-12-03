@@ -19,6 +19,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Sync repository
+        run: git pull --rebase origin main
 
       - uses: actions/setup-python@v5
         with:
@@ -37,8 +42,6 @@ jobs:
 
       - name: Save product lists
         run: |
-          git pull --rebase origin main
-
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
