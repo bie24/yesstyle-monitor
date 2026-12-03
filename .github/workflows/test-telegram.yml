@@ -1,0 +1,23 @@
+name: Test Telegram notification
+
+on:
+  workflow_dispatch:
+
+jobs:
+  send-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send test message
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "Missing Telegram repository secrets."
+            exit 1
+          fi
+          curl --fail --silent --show-error \
+            --request POST \
+            --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
+            --data-urlencode "text=Test reusit! Monitorul YesStyle este conectat la Telegram." \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage"
