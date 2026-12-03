@@ -24,20 +24,20 @@ def extract_products(page):
     page.goto(URL, wait_until="domcontentloaded", timeout=60000)
     page.wait_for_timeout(7000)
 
-    products = page.evaluate("""() => {
+    products = page.evaluate(r"""() => {
       const out = [];
       const seen = new Set();
 
       for (const link of document.querySelectorAll('a[href]')) {
         const name = (link.innerText || link.textContent || '')
-          .trim().replace(/\\\\s+/g, ' ');
+          .trim().replace(/\s+/g, ' ');
         if (!name || name.length < 5) continue;
 
         let node = link;
         let card = '';
         for (let i = 0; i < 7 && node; i++, node = node.parentElement) {
-          const text = (node.innerText || '').replace(/\\\\s+/g, ' ').trim();
-          if (/\\\\d+%\\\\s*claimed/i.test(text) && text.length < 1500) {
+          const text = (node.innerText || '').replace(/\s+/g, ' ').trim();
+          if (/\d+%\s*claimed/i.test(text) && text.length < 1500) {
             card = text;
             break;
           }
@@ -48,7 +48,7 @@ def extract_products(page):
         if (seen.has(key)) continue;
         seen.add(key);
 
-        const claimed = (card.match(/\\\\d+%\\\\s*claimed/i) || [''])[0];
+        const claimed = (card.match(/\d+%\s*claimed/i) || [''])[0];
         out.push({name, url: key, claimed});
       }
       return out;
@@ -88,7 +88,6 @@ def main():
 
     previous = load_previous()
 
-    # Prima rulare doar salvează lista de referință.
     if previous is None:
         STATE_FILE.write_text(
             json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8"
