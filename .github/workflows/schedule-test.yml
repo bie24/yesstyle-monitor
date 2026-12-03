@@ -1,0 +1,13 @@
+
+name: Schedule test
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm automatic run
+        run: echo "Automatic schedule works!"
