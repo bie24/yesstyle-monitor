@@ -13,7 +13,15 @@ STATE_FILE = Path("yesstyle_products.json")
 GIVEAWAY_STATE_FILE = Path("yesstyle_giveaway_products.json")
 
 BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
-CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
+
+PRIVATE_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
+GROUP_CHAT_ID = os.environ["TELEGRAM_GROUP_ID"]
+
+CHAT_IDS = list(dict.fromkeys([
+    PRIVATE_CHAT_ID,
+    GROUP_CHAT_ID,
+]))
+
 API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
 IGNORED_TEXTS = {
@@ -81,52 +89,94 @@ def clean_products(products):
 # NOTIFICARI TELEGRAM
 # ==========================================
 
+
 def send_product(product, heading):
     name = product.get("name", "Produs YesStyle")
     url = product["url"]
     caption = f"{heading}\n{name}\n{url}"
 
     image = product.get("image")
+    errors = []
 
-    if image:
-        response = requests.post(
-            f"{API}/sendPhoto",
-            data={
-                "chat_id": CHAT_ID,
-                "photo": image,
-                "caption": caption[:1024],
-            },
-            timeout=30,
+    for chat_id in CHAT_IDS:
+        try:
+            if image:
+                response = requests.post(
+                    f"{API}/sendPhoto",
+                    data={
+                        "chat_id": chat_id,
+                        "photo": image,
+                        "caption": caption[:1024],
+                    },
+                    timeout=30,
+                )
+
+                if response.ok:
+                    print("Notificare cu fotografie trimisa.")
+                    continue
+
+            response = requests.post(
+                f"{API}/sendMessage",
+                data={
+                    "chat_id": chat_id,
+                    "text": caption,
+                    "disable_web_page_preview": False,
+                },
+                timeout=30,
+            )
+
+            response.raise_for_status()
+            print("Notificare text trimisa.")
+
+        except requests.RequestException as error:
+            status = (
+                error.response.status_code
+                if error.response is not None
+                else "network error"
+            )
+            errors.append(str(status))
+
+    if errors:
+        raise RuntimeError(
+            "Trimitere Telegram incompleta: "
+            + ", ".join(errors)
         )
 
-        if response.ok:
-            return
 
-    response = requests.post(
-        f"{API}/sendMessage",
-        data={
-            "chat_id": CHAT_ID,
-            "text": caption,
-            "disable_web_page_preview": False,
-        },
-        timeout=30,
-    )
-
-    response.raise_for_status()
 
 
 def send_text(message):
-    response = requests.post(
-        f"{API}/sendMessage",
-        data={
-            "chat_id": CHAT_ID,
-            "text": message,
-            "disable_web_page_preview": True,
-        },
-        timeout=30,
-    )
+    errors = []
 
-    response.raise_for_status()
+    for chat_id in CHAT_IDS:
+        try:
+            response = requests.post(
+                f"{API}/sendMessage",
+                data={
+                    "chat_id": chat_id,
+                    "text": message,
+                    "disable_web_page_preview": True,
+                },
+                timeout=30,
+            )
+
+            response.raise_for_status()
+            print("Mesaj Telegram trimis.")
+
+        except requests.RequestException as error:
+            status = (
+                error.response.status_code
+                if error.response is not None
+                else "network error"
+            )
+            errors.append(str(status))
+
+    if errors:
+        raise RuntimeError(
+            "Trimitere Telegram incompleta: "
+            + ", ".join(errors)
+        )
+
 
 
 # ==========================================
