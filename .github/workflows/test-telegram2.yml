@@ -1,0 +1,32 @@
+
+name: Test Telegram Private and Group
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test-telegram:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Test both Telegram chats
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          PRIVATE_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GROUP_ID: ${{ secrets.TELEGRAM_GROUP_ID }}
+        run: |
+          for destination in PRIVATE_ID GROUP_ID; do
+            echo "Testing: $destination"
+
+            if [ -z "${!destination}" ]; then
+              echo "ERROR: Missing secret $destination"
+              continue
+            fi
+
+            curl -sS -X POST \
+              "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${!destination}" \
+              --data-urlencode "text=✅ Test YesStyle Alerts - ${destination}"
+
+            echo ""
+          done
